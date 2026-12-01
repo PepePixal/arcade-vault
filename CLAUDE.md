@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-**Arcade Vault** is an online gaming platform where players compete for the highest score. It ships four playable browser games (Asteroides, Tetris, Arkanoid, Snake), per-game leaderboards and stats, a global Hall of Fame, and live activity on the home page, all backed by **Supabase**.
+**Arcade Vault** is an online gaming platform where players compete for the highest score. It ships five playable browser games (Asteroides, Tetris, Arkanoid, Snake, Frogger), per-game leaderboards and stats, a global Hall of Fame, and live activity on the home page, all backed by **Supabase**.
 
 The project follows **Spec-Driven Development** using the [fernando-skills](https://github.com/Klerith/fernando-skills) practices (`/spec` and `/spec-impl`). UI copy and routes are in Spanish; code, identifiers and comments are in English.
 
@@ -25,20 +25,22 @@ app/
 ├── layout.tsx, page.tsx, globals.css, error.tsx
 ├── acerca-de/             # About + contact form
 ├── api/contact/route.ts   # POST: sends the contact form through Resend
-├── auth/                  # Auth screen
+├── auth/                  # Auth screen: UI mock only, no Supabase Auth (submit just does router.push("/juego"))
 ├── juego/
 │   ├── page.tsx           # Game library (search + category filters)
 │   ├── [id]/page.tsx      # Game detail: stats + leaderboard (reads `games`)
-│   └── <game>/            # One folder per game: asteroides, tetris, arkanoid, snake
+│   └── <game>/            # One folder per game: asteroides, tetris, arkanoid, snake, frogger
 │       ├── engine.ts      # Pure canvas engine
+│       ├── skins.ts       # Skins clasico / neon / retro
 │       ├── <game>-player.tsx  # Client player: HUD, controls, game over modal
+│       │                  # (asteroides uses asteroids-player.tsx; some games add levels.ts / sprites.ts)
 │       └── jugar/page.tsx # Server page: getGame(id) → notFound() or player
 ├── salon-de-la-fama/      # Global Hall of Fame
 └── supabase-check/        # Supabase connectivity diagnostic page
 
 components/
 ├── games/      # game-card, library, game-leaderboard, game-stats, game-over-modal, use-game-stats,
-│               # skin-picker, mobile-stats-bar, mobile-game-controls, virtual-gamepad, skin-select
+│               # skin-picker, skin-select, pause-overlay, mobile-stats-bar, mobile-game-controls, virtual-gamepad
 ├── hall-of-fame/
 ├── home/       # home-view, home-activity (real recent activity)
 └── layout/nav.tsx
@@ -46,15 +48,21 @@ components/
 lib/
 ├── data.ts         # Game / GameCategory types, HOME_STATS
 ├── games.ts        # Game catalog from the `games` table (SERVER ONLY)
+├── skins.ts        # Shared skin types + localStorage persistence
 ├── scores/         # Public score API (client): saveScore, getGameScores, getGameStats,
 │                   # getGlobalRanking, getTodayRanking, getRecentScores, player-name helpers
 └── supabase/       # client.ts (browser), server.ts (cookies), middleware.ts, database.types.ts
 
 proxy.ts            # Next 16 "proxy" (former middleware): refreshes the Supabase session
-specs/              # Numbered specs NN-slug.md + .spec-config.yml
-supabase/migrations/  # SQL migrations (games, scores, privileges, one row per game)
+specs/              # Numbered specs NN-slug.md (01–17) + .spec-config.yml
+├── game-jam/       # Game-jam specs outside the numbering: frogger/01-frogger-core.md (Implementado),
+│                   # travesia/spec-a-*.md and spec-b-*.md (Borrador)
+supabase/migrations/  # SQL migrations (games, scores, global scores view, privileges, one row per game)
 references/         # Design templates, original started-games, source assets (not built),
                     # implemented-games.md, game-suggestions-todo.md (game-planner memory)
+.claude/            # Project skills (skills/) and agents (agents/)
+.agents/skills/     # spec + spec-impl copied from fernando-skills (pinned in skills-lock.json)
+AGENTS.md, .mcp.json  # Next.js agent rules; Supabase MCP config
 ```
 
 ## Important: Next.js 16 Breaking Changes
@@ -94,23 +102,21 @@ Every game follows the same contract (full detail in `.claude/skills/add-game/re
 
 ## Development Workflow: Spec-Driven Development
 
-Specs live in `specs/NN-slug.md` (currently 01–17). Project skills in `.claude/skills/`:
+Numbered specs live in `specs/NN-slug.md` (currently 01–17); game-jam specs live in `specs/game-jam/<game-id>/` until one is picked and moved to a numbered spec. Project skills in `.claude/skills/<name>/SKILL.md`:
 
-| Command | What it does |
-|---------|-------------|
-| `/spec <feature>` | Guided spec designer. Asks clarifying questions, builds the spec section by section from `template.md`, saves it with state `Borrador`. Never writes code. |
-| `/spec-impl <NN-slug>` | Implements a spec only if its state means "Approved". Creates/switches to branch `spec-NN-slug` (controlled by `AutoCreateBranch` in `specs/.spec-config.yml`) and implements step by step with diff review pauses. |
-| `/add-game <name>` | Generates ONLY the spec to integrate a new game (from `references/started-games/` or from scratch), following the integration blueprint. |
-| `/spec-impl-game <NN-slug>` | Same flow as `/spec-impl` (reads and follows its phases) for a new game; once the implementation is done it runs, sequentially, `skin-designer` and then `mobile-porter` on that game, pausing for review between them. Never commits. |
+| Command | Origin | What it does |
+|---------|--------|-------------|
+| `/spec <feature>` | fernando-skills | Guided spec designer. Builds the spec from `template.md`, saves it with state `Borrador`. Never writes code. |
+| `/spec-impl <NN-slug>` | fernando-skills | Implements a spec only if its state means "Approved". Creates/switches to branch `spec-NN-slug` (`AutoCreateBranch` in `specs/.spec-config.yml`) and implements step by step with diff review pauses. |
+| `/add-game <name>` | project | Generates ONLY the spec to integrate a new game, following `references/integration-blueprint.md` (inside the skill folder). |
+| `/spec-impl-game <NN-slug>` | project | Same flow as `/spec-impl` for a new game, then runs `skin-designer` and `mobile-porter` in sequence with review pauses. Never commits. |
 
-Project agents in `.claude/agents/`:
+Project agents (definition in `.claude/agents/<name>.md`; read it for full rules):
 
-| Agent | What it does |
-|-------|-------------|
-| `game-planner` | Plans and decides which new game fits the platform. Reads the real catalog, scores 1–3 candidates (main weight: category diversity, 2D canvas feasibility, recognition as a classic) and recommends one. Its memory is the To Do list `references/game-suggestions-todo.md` (`[ ]` pending, `[x]` implemented, `[-]` discarded); it reads it before suggesting and never repeats a pending or discarded game. Never writes code or specs; next step is `/add-game <id>`. |
-| `game-jam` | Invents a new original game from a given theme and writes two alternative specs of the same game (same `id` and integration contract, different game design: mechanics, controls, scoring, lives/level mapping, visual style) in `specs/game-jam/<game-id>/spec-a-<slug>.md` and `spec-b-<slug>.md`, with status `Borrador` and no `NN` number. Never writes code. Next step: pick one, move it to `specs/NN-<slug>.md`, approve it and run `/spec-impl`. |
-| `skin-designer` | Audits that every game has the three skins `clasico` (current look), `neon` and `retro`, all readable on the dark platform background. Unlike the other agents, it **writes code**: shared `lib/skins.ts` (types + `localStorage` persistence) and `components/games/skin-picker.tsx`, plus per game `app/juego/<id>/skins.ts`, palette-driven `engine.ts` with `setSkin()`, and the picker in the player HUD. Implements one game per run; if several games lack skins and none was named, it only reports and asks which one. Runs lint, tsc and build; never commits. |
-| `mobile-porter` | Audits that every game follows the spec 17 mobile pattern (`player-hud max-md:hidden!`, `MobileStatsBar` before `.crt`, `MobileGameControls` after it, `ACTION_A`, event-free `pauseOrResume` / `finishGame`, engine listening on `window`) and ports one new game per run, using `tetris-player.tsx` as reference. **Writes code** only in the game's player; never touches `engine.ts`, shared mobile components or mobile CSS (stops and reports if the engine is incompatible). If several games fail and none was named, it only reports and asks which one. Runs lint, tsc and build; never commits. |
+- **`game-planner`**: recommends which new game fits the catalog; keeps its memory in `references/game-suggestions-todo.md`. Never writes code or specs.
+- **`game-jam`**: from a theme, invents a game and writes two alternative specs in `specs/game-jam/<game-id>/`. Never writes code.
+- **`skin-designer`**: audits and implements the `clasico` / `neon` / `retro` skins, one game per run. Writes code.
+- **`mobile-porter`**: audits and ports one game to the spec 17 mobile pattern, one game per run. Writes code (only in the game's player).
 
 Typical flow: `game-planner` (choose the game) → `/spec` (or `/add-game`) → review → mark the spec as approved → `/spec-impl` (or `/spec-impl-game` for a new game, which also adds skins and mobile support) → verify → PR to `main`. Game jam flow: `game-jam` with a theme → pick spec A or B → move it to `specs/NN-<slug>.md` → approve → `/spec-impl`.
 
