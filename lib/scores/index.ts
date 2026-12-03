@@ -1,11 +1,14 @@
 // Public score API, backed by Supabase. Components depend only on these async
-// functions, never on the storage backend. Only the last used player name stays
-// in localStorage, as a browser-local preference.
+// functions, never on the storage backend. Only signed-in players save scores;
+// their player_name is always their profile username.
+import { getCurrentPlayer } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/client";
 import type { Database } from "@/lib/supabase/database.types";
+import { normalizeName } from "./names";
 import type { GameStats, GlobalRankingRow, NewScore, ScoreEntry } from "./types";
 
 export type { GameStats, GlobalRankingRow, NewScore, ScoreEntry } from "./types";
+export { NAME_MAX_LENGTH, normalizeName, sanitizeName } from "./names";
 
 // Every game saves its scores in the single `scores` table, keyed by `game_id`
 // (a foreign key to `games.id`). A game without a row in `games` has no scores.
@@ -28,47 +31,25 @@ function toScoreEntry(row: ScoreRow): ScoreEntry {
   };
 }
 
-const PLAYER_NAME_KEY = "arcade-vault:player-name:v1";
-
-export const NAME_MAX_LENGTH = 12;
-export const DEFAULT_PLAYER_NAME = "INVITADO";
-
-/** Uppercases, drops disallowed characters, caps length. Does not trim. */
-export function sanitizeName(raw: string): string {
-  return raw
-    .toUpperCase()
-    .replace(/[^A-Z0-9 -]/g, "")
-    .slice(0, NAME_MAX_LENGTH);
-}
-
-/** Final form used for storage and player identity. */
-export function normalizeName(raw: string): string {
-  return sanitizeName(raw).trim();
-}
-
-function getStorage(): Storage | null {
-  try {
-    if (typeof window === "undefined") return null;
-    return window.localStorage;
-  } catch {
-    return null;
-  }
-}
-
 function byScoreDescThenOldest(a: ScoreEntry, b: ScoreEntry): number {
   if (b.score !== a.score) return b.score - a.score;
   return a.createdAt.localeCompare(b.createdAt);
 }
 
+/**
+ * Saves the score for the signed-in player. Guests cannot save. The database
+ * checks that user_id is the caller's and resets player_name to the username.
+ */
 export async function saveScore(entry: NewScore): Promise<ScoreEntry> {
-  const name = normalizeName(entry.name);
-  if (!name) throw new Error("Player name is required");
+  const player = await getCurrentPlayer();
+  if (!player) throw new Error("Sign in to save scores");
 
   const { data, error } = await createClient()
     .from("scores")
     .insert({
       game_id: entry.gameId,
-      player_name: name,
+      user_id: player.userId,
+      player_name: player.username,
       score: Math.max(0, Math.floor(entry.score)),
       level: Math.max(1, Math.floor(entry.level)),
     })
@@ -206,25 +187,4 @@ export async function getRecentScores(limit = 7): Promise<ScoreEntry[]> {
   if (error) throw error;
 
   return data.map(toScoreEntry);
-}
-
-export function getLastPlayerName(): string {
-  const storage = getStorage();
-  if (!storage) return DEFAULT_PLAYER_NAME;
-  try {
-    const stored = normalizeName(storage.getItem(PLAYER_NAME_KEY) ?? "");
-    return stored || DEFAULT_PLAYER_NAME;
-  } catch {
-    return DEFAULT_PLAYER_NAME;
-  }
-}
-
-export function setLastPlayerName(name: string): void {
-  const storage = getStorage();
-  if (!storage) return;
-  try {
-    storage.setItem(PLAYER_NAME_KEY, normalizeName(name));
-  } catch {
-    // Remembering the name is a convenience; ignore storage failures.
-  }
 }
