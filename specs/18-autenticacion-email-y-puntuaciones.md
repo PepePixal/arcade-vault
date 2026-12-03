@@ -260,6 +260,7 @@ onSave: () => Promise<void>;
   - Rate limit neutro en recuperación y mensaje propio en registro.
   - Avisos de enlace abierto en otro navegador.
 - `proxy.ts` reenvía a `/auth/confirm` cualquier `/?code=` o `/?error_code=`. Supabase usa la Site URL cuando el `emailRedirectTo` no está en Redirect URLs (p. ej. registro desde otro origen), y sin esto el enlace acababa en la home sin sesión ni aviso (2026-12-03).
+- `safeNextPath` rechaza además caracteres de control y `\` en cualquier posición, exige que la ruta resuelva al mismo origen y rechaza el resultado si empieza por `//`. Las revisiones detectaron que `/%09/evil.com` (tabulador) y `/.//evil.com` (segmentos de punto) acababan en `//evil.com` (2026-12-03).
 - `lib/scores/names.ts` separa las reglas de nombre para evitar un import circular entre `lib/scores` y `lib/auth`.
 
 ## What is **not** in this spec
