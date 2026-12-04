@@ -199,7 +199,8 @@ a { color: inherit; text-decoration: none; }
   display: flex; flex-direction: column; gap: 8px;
 }
 .av-mobile-panel.open { transform: translateX(0); }
-.av-mobile-panel a {
+.av-mobile-panel a,
+.av-mobile-panel .panel-action {
   padding: 14px 12px;
   font-family: var(--pixel);
   font-size: 11px;
@@ -207,6 +208,27 @@ a { color: inherit; text-decoration: none; }
   border-bottom: 1px dashed var(--line-2);
 }
 .av-mobile-panel a.active { color: var(--cyan); }
+.av-mobile-panel .panel-action {
+  background: none; border-top: 0; border-left: 0; border-right: 0;
+  text-align: left; cursor: pointer;
+}
+.av-mobile-panel .panel-action:hover,
+.av-mobile-panel .panel-action:focus-visible { color: var(--magenta); }
+.av-mobile-panel .panel-user {
+  margin-top: 16px; padding: 0 12px 6px;
+  font-family: var(--pixel); font-size: 10px; letter-spacing: 0.12em;
+  color: var(--green); text-shadow: 0 0 6px rgba(0,255,136,0.5);
+}
+.av-nav .nav-user {
+  margin-left: 16px; max-width: 14ch;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-family: var(--pixel); font-size: 9px; letter-spacing: 0.1em;
+  color: var(--green); text-shadow: 0 0 6px rgba(0,255,136,0.5);
+}
+/* Same breakpoint as the nav's mobile layout: the panel shows the username there. */
+@media (max-width: 840px) {
+  .av-nav .nav-user { display: none; }
+}
 .av-mobile-backdrop {
   position: fixed; inset: 0; background: rgba(0,0,0,0.6); z-index: 55;
   opacity: 0; pointer-events: none; transition: opacity 180ms;
@@ -920,6 +942,13 @@ a { color: inherit; text-decoration: none; }
 }
 .modal .input-row input:focus { border-color: var(--cyan); box-shadow: 0 0 10px rgba(0,245,255,0.35); }
 .modal .input-row input:disabled { color: var(--ink-dim); }
+.modal .input-row .btn { flex: 1; justify-content: center; }
+.modal .guest-save { margin: 22px 0 12px; text-align: center; }
+.modal .guest-save p {
+  margin: 0 0 12px;
+  font-family: var(--mono); font-size: 12px; line-height: 1.5; color: var(--ink-dim);
+}
+.modal .guest-save .btn { display: inline-flex; text-decoration: none; }
 .modal .actions { display: flex; gap: 10px; justify-content: center; margin-top: 18px; flex-wrap: wrap; }
 .modal .save-error {
   margin: 4px 0 0;
@@ -1003,6 +1032,34 @@ a { color: inherit; text-decoration: none; }
 .auth-divider::before, .auth-divider::after { content: ""; flex: 1; height: 1px; background: var(--line); }
 .social { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .social .btn { padding: 12px; font-size: 9px; }
+.auth-msg {
+  margin: 0 0 12px; padding: 10px 12px;
+  font-family: var(--mono); font-size: 12px; line-height: 1.5;
+  border: 1px solid var(--line);
+}
+.auth-msg.error { color: var(--magenta); border-color: rgba(255,0,110,0.5); background: rgba(255,0,110,0.06); }
+.auth-msg.info { color: var(--green); border-color: rgba(0,255,136,0.45); background: rgba(0,255,136,0.05); }
+.auth-sent { text-align: center; padding: 18px 4px 0; }
+.auth-sent h3 { margin: 0 0 10px; font-family: var(--pixel); font-size: 14px; letter-spacing: 0.12em; }
+.auth-sent p { margin: 0 0 20px; color: var(--ink-dim); font-size: 13px; line-height: 1.6; }
+.auth-card .btn:disabled { opacity: 0.55; cursor: wait; }
+.auth-card a.btn { display: flex; justify-content: center; text-decoration: none; }
+.auth-title { margin: 18px 0; text-align: center; font-family: var(--pixel); font-size: 10px; letter-spacing: 0.14em; color: var(--cyan); }
+.auth-note { margin: -6px 0 18px; text-align: center; color: var(--ink-dim); font-size: 13px; line-height: 1.6; }
+.auth-count {
+  align-self: flex-end; margin-top: 2px;
+  font-family: var(--mono); font-size: 10px; letter-spacing: 0.12em; color: var(--ink-faint);
+}
+.auth-link {
+  align-self: flex-end; margin-top: 2px;
+  font-family: var(--mono); font-size: 10px; letter-spacing: 0.12em;
+  color: var(--ink-dim); text-decoration: none;
+}
+.auth-link:hover, .auth-link:focus-visible { color: var(--cyan); text-decoration: underline; }
+button.auth-link {
+  display: block; margin: -4px 0 12px auto; padding: 0;
+  background: none; border: 0; cursor: pointer;
+}
 
 /* ===== salón ===== */
 .av-hall {

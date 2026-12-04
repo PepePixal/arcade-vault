@@ -47,6 +47,24 @@ export type Database = {
         }
         Relationships: []
       }
+      profiles: {
+        Row: {
+          created_at: string
+          id: string
+          username: string
+        }
+        Insert: {
+          created_at?: string
+          id: string
+          username: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          username?: string
+        }
+        Relationships: []
+      }
       scores: {
         Row: {
           created_at: string
@@ -90,7 +108,12 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      create_profile: { Args: { p_username: string }; Returns: undefined }
+      is_username_available: { Args: { p_username: string }; Returns: boolean }
+      validate_new_username: {
+        Args: { p_username: string }
+        Returns: undefined
+      }
     }
     Enums: {
       [_ in never]: never

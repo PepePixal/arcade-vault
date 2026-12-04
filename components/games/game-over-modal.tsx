@@ -1,34 +1,36 @@
 "use client";
 
 import { useId, useState, type FormEvent, type KeyboardEvent } from "react";
-import { NAME_MAX_LENGTH, getLastPlayerName, normalizeName, sanitizeName } from "@/lib/scores";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { usePlayer } from "@/components/auth/use-player";
+import { AUTH_TEXT } from "@/lib/auth";
 
 type SaveState = "idle" | "saving" | "saved" | "error";
 
 interface GameOverModalProps {
   score: number;
-  /** Persists the score under the given (already normalized) name. */
-  onSave: (name: string) => Promise<void>;
+  /** Persists the score for the signed-in player. */
+  onSave: () => Promise<void>;
   onRestart: () => void;
   onExit: () => void;
 }
 
 export default function GameOverModal({ score, onSave, onRestart, onExit }: GameOverModalProps) {
   const titleId = useId();
+  const pathname = usePathname();
+  const playerState = usePlayer();
   // The modal mounts fresh on every game over, so this resets per game.
-  const [name, setName] = useState(() => getLastPlayerName());
   const [saveState, setSaveState] = useState<SaveState>("idle");
 
-  const normalized = normalizeName(name);
   const locked = saveState === "saving" || saveState === "saved";
-  const canSave = normalized.length > 0 && !locked;
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!canSave) return;
+    if (locked || playerState.status !== "authenticated") return;
     setSaveState("saving");
     try {
-      await onSave(normalized);
+      await onSave();
       setSaveState("saved");
     } catch {
       setSaveState("error");
@@ -53,22 +55,23 @@ export default function GameOverModal({ score, onSave, onRestart, onExit }: Game
         <div className="final-label">PUNTUACIÓN FINAL</div>
         <div className="final">{score.toLocaleString("es-ES")}</div>
 
-        <form className="input-row" onSubmit={handleSubmit}>
-          <input
-            value={name}
-            onChange={(e) => setName(sanitizeName(e.target.value))}
-            maxLength={NAME_MAX_LENGTH}
-            disabled={locked}
-            aria-label="Nombre del jugador"
-            placeholder="TU NOMBRE"
-            autoComplete="off"
-            spellCheck={false}
-            autoFocus
-          />
-          <button type="submit" className="btn yellow" disabled={!canSave}>
-            {saveState === "saving" ? "GUARDANDO…" : "GUARDAR PUNTUACIÓN"}
-          </button>
-        </form>
+        {/* Only a full player can save; "needs-username" has no profile yet. */}
+        {playerState.status === "authenticated" && (
+          <form className="input-row" onSubmit={handleSubmit}>
+            <button type="submit" className="btn yellow" disabled={locked} autoFocus>
+              {saveState === "saving" ? "GUARDANDO…" : `GUARDAR COMO ${playerState.player.username}`}
+            </button>
+          </form>
+        )}
+
+        {playerState.status === "guest" && (
+          <div className="guest-save">
+            <p>{AUTH_TEXT.guestCannotSave}</p>
+            <Link href={`/auth?next=${encodeURIComponent(pathname)}`} className="btn yellow">
+              INICIAR SESIÓN
+            </Link>
+          </div>
+        )}
 
         <div aria-live="polite">
           {saveState === "saved" && <div className="toast-saved">▸ PUNTUACIÓN GUARDADA_</div>}

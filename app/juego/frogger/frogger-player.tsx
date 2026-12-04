@@ -10,7 +10,8 @@ import MobileStatsBar from "@/components/games/mobile-stats-bar";
 import SkinPicker from "@/components/games/skin-picker";
 import { createFroggerGame, type FroggerGame, type FroggerStats, type FroggerStatus } from "./engine";
 import { SKINS } from "./skins";
-import { saveScore, setLastPlayerName } from "@/lib/scores";
+import { saveScore } from "@/lib/scores";
+import { usePlayer } from "@/components/auth/use-player";
 import { getLastSkin, setLastSkin, type SkinId } from "@/lib/skins";
 import type { VirtualKey } from "@/components/games/virtual-gamepad";
 
@@ -126,10 +127,13 @@ export default function FroggerPlayer({ gameId, title }: FroggerPlayerProps) {
     setLastSkin(gameId, next);
   };
 
-  const handleSave = async (name: string) => {
+  const playerState = usePlayer();
+  const hudPlayerName =
+    playerState.status === "authenticated" ? playerState.player.username : playerState.status === "guest" ? "INVITADO" : "…";
+
+  const handleSave = async () => {
     if (!finalStats) return;
-    await saveScore({ gameId, name, score: finalStats.score, level: finalStats.level });
-    setLastPlayerName(name);
+    await saveScore({ gameId, score: finalStats.score, level: finalStats.level });
   };
 
   const handleRestart = () => {
@@ -148,7 +152,7 @@ export default function FroggerPlayer({ gameId, title }: FroggerPlayerProps) {
           <div className="hud-stat">
             <div className="l">Jugador</div>
             <div className="v" style={{ color: "var(--ink)" }}>
-              INVITADO
+              {hudPlayerName}
             </div>
           </div>
           <div className="hud-stat">

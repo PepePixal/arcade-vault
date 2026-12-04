@@ -19,4 +19,9 @@ export interface GameStats {
   plays: number; // number of saved games (0 when there are none)
 }
 
-export type NewScore = Omit<ScoreEntry, "id" | "createdAt">;
+/** The player comes from the session; the client never sends a name. */
+export interface NewScore {
+  gameId: string;
+  score: number;
+  level: number;
+}

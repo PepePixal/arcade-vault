@@ -49,7 +49,7 @@ Todos los juegos siguen el mismo contrato. Si una pieza compartida ya existe, **
 - `export type SkinId = "clasico" | "neon" | "retro";`
 - `export const SKIN_IDS: readonly SkinId[]` en ese orden (`clasico` primero, es el default).
 - `export const SKIN_LABELS: Record<SkinId, string>` con `Clásico`, `Neón`, `Retro`.
-- `getLastSkin(gameId: string): SkinId` y `setLastSkin(gameId: string, id: SkinId): void` usando `localStorage` con la clave `arcade-vault:skin:<gameId>`, siguiendo el patrón de `getLastPlayerName` / `setLastPlayerName` en `lib/scores/index.ts`. Envuelve cada acceso en `try/catch`, valida el valor leído contra `SKIN_IDS` y devuelve `clasico` si falla o no hay valor.
+- `getLastSkin(gameId: string): SkinId` y `setLastSkin(gameId: string, id: SkinId): void` usando `localStorage` con la clave `arcade-vault:skin:<gameId>`, siguiendo el patrón que ya existe en `lib/skins.ts` (si ya están definidas ahí, reutilízalas en lugar de crearlas). Envuelve cada acceso en `try/catch`, valida el valor leído contra `SKIN_IDS` y devuelve `clasico` si falla o no hay valor.
 
 ### `app/juego/<id>/skins.ts`
 

@@ -1,79 +1,29 @@
-"use client";
+import { redirect } from "next/navigation";
+import { safeNextPath } from "@/lib/auth/safe-next-path";
+import { createClient } from "@/lib/supabase/server";
+import AuthForm, { type AuthNotice } from "./auth-form";
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
+type SearchParams = Promise<{ next?: string | string[]; error?: string | string[] }>;
 
-export default function AuthPage() {
-  const [tab, setTab] = useState<"in" | "up">("in");
-  const [user, setUser] = useState("");
-  const [pass, setPass] = useState("");
-  const [email, setEmail] = useState("");
-  const router = useRouter();
+// ?error=... values set by /auth/confirm and /auth/callback.
+const NOTICES: Record<string, AuthNotice> = {
+  "enlace-invalido": "invalid-link",
+  "otro-navegador": "confirmed-other-browser",
+  "otro-navegador-recuperar": "reset-other-browser",
+  oauth: "oauth-failed",
+};
 
-  const submit = (e: React.FormEvent) => {
-    e.preventDefault();
-    router.push("/juego");
-  };
+export default async function AuthPage({ searchParams }: { searchParams: SearchParams }) {
+  const params = await searchParams;
 
-  return (
-    <div className="av-auth-wrap fade-in">
-      <div className="auth-card">
-        <div className="auth-header">
-          <div className="mark"></div>
-          <h2 className="neon-cyan">ARCADE VAULT</h2>
-          <div className="mono" style={{ fontSize: 11, color: "var(--ink-faint)", letterSpacing: "0.16em", marginTop: 6 }}>
-            ACCESO AL SISTEMA · v2.6
-          </div>
-        </div>
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (user) redirect("/juego");
 
-        <div className="auth-tabs">
-          <button className={tab === "in" ? "on" : ""} onClick={() => setTab("in")}>
-            INICIAR SESIÓN
-          </button>
-          <button className={tab === "up" ? "on" : ""} onClick={() => setTab("up")}>
-            CREAR CUENTA
-          </button>
-        </div>
+  const next = safeNextPath(typeof params.next === "string" ? params.next : null);
+  const notice = typeof params.error === "string" ? (NOTICES[params.error] ?? null) : null;
 
-        <form onSubmit={submit}>
-          <div className="field">
-            <label>Usuario</label>
-            <input value={user} onChange={(e) => setUser(e.target.value)} placeholder="px_kai" />
-          </div>
-          {tab === "up" && (
-            <div className="field slide-in">
-              <label>Correo electrónico</label>
-              <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="jugador@vault.gg" />
-            </div>
-          )}
-          <div className="field">
-            <label>Contraseña</label>
-            <input type="password" value={pass} onChange={(e) => setPass(e.target.value)} placeholder="••••••••" />
-          </div>
-
-          <button className="btn lg" type="submit" style={{ width: "100%", marginTop: 8 }}>
-            {tab === "in" ? "ENTRAR AL VAULT" : "CREAR Y JUGAR"}
-          </button>
-        </form>
-
-        <button className="btn ghost" style={{ width: "100%", marginTop: 10 }} onClick={() => router.push("/juego")}>
-          JUGAR COMO INVITADO
-        </button>
-
-        <div className="auth-divider">O CONTINÚA CON</div>
-        <div className="social">
-          <button className="btn ghost" type="button">
-            ◆ GOOGLE
-          </button>
-          <button className="btn ghost" type="button">
-            ▣ GITHUB
-          </button>
-        </div>
-
-        <div style={{ marginTop: 18, textAlign: "center", fontSize: 11, color: "var(--ink-faint)", letterSpacing: "0.1em" }}>
-          AL ENTRAR ACEPTAS LOS TÉRMINOS DEL SALÓN ARCADE
-        </div>
-      </div>
-    </div>
-  );
+  return <AuthForm next={next} notice={notice} />;
 }
