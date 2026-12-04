@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { getCurrentPlayer, type PlayerState } from "@/lib/auth";
+import { PLAYER_CHANGED_EVENT, getPlayerState, type PlayerState } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/client";
 
 /** Current player, kept in sync with Supabase auth events. */
@@ -13,9 +13,8 @@ export function usePlayer(): PlayerState {
 
     const resolve = async () => {
       try {
-        const player = await getCurrentPlayer();
-        if (!active) return;
-        setState(player ? { status: "authenticated", player } : { status: "guest" });
+        const next = await getPlayerState();
+        if (active) setState(next);
       } catch {
         if (active) setState({ status: "guest" });
       }
@@ -29,9 +28,14 @@ export function usePlayer(): PlayerState {
       setTimeout(() => void resolve(), 0);
     });
 
+    // Profile created in /auth/elegir-nombre (not an auth event).
+    const onPlayerChanged = () => void resolve();
+    window.addEventListener(PLAYER_CHANGED_EVENT, onPlayerChanged);
+
     return () => {
       active = false;
       data.subscription.unsubscribe();
+      window.removeEventListener(PLAYER_CHANGED_EVENT, onPlayerChanged);
     };
   }, []);
 

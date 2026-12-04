@@ -12,6 +12,8 @@ export function Nav() {
   const pathname = usePathname();
   const router = useRouter();
   const playerState = usePlayer();
+  // "needs-username" (OAuth account without profile) shows neither a username
+  // nor the sign-in link: /auth/elegir-nombre has its own SALIR.
   const player = playerState.status === "authenticated" ? playerState.player : null;
   const isGuest = playerState.status === "guest";
 

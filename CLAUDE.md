@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-**Arcade Vault** is an online gaming platform where players compete for the highest score. It ships five playable browser games (Asteroides, Tetris, Arkanoid, Snake, Frogger), per-game leaderboards and stats, a global Hall of Fame, and live activity on the home page, all backed by **Supabase**.
+**Arcade Vault** is an online gaming platform where players compete for the highest score. It ships five playable browser games (Asteroides, Tetris, Arkanoid, Snake, Frogger), per-game leaderboards and stats, a global Hall of Fame, and live activity on the home page, all backed by **Supabase**. Anyone can play as a guest; saving a score requires an account (email + password, Google or GitHub) with a unique username.
 
 The project follows **Spec-Driven Development** using the [fernando-skills](https://github.com/Klerith/fernando-skills) practices (`/spec` and `/spec-impl`). UI copy and routes are in Spanish; code, identifiers and comments are in English.
 
@@ -14,7 +14,7 @@ The project follows **Spec-Driven Development** using the [fernando-skills](http
 - **React 19.2.8**
 - **TypeScript** (strict mode, ES2017 target)
 - **Tailwind CSS 4** via `@tailwindcss/postcss`
-- **Supabase** (`@supabase/ssr`, `@supabase/supabase-js`): Postgres database for games and scores
+- **Supabase** (`@supabase/ssr`, `@supabase/supabase-js`): Postgres (games, scores, profiles) and Auth (email, Google, GitHub)
 - **Resend**: contact form emails (`app/api/contact/route.ts`)
 - **ESLint 9** (flat config, Next.js web vitals + TypeScript)
 
@@ -25,11 +25,16 @@ app/
 ├── layout.tsx, page.tsx, globals.css, error.tsx
 ├── acerca-de/             # About + contact form
 ├── api/contact/route.ts   # POST: sends the contact form through Resend
-├── auth/                  # Supabase Auth by email (spec 18)
-│   ├── page.tsx           # Server: redirects to /juego with a session, else renders auth-form.tsx (sign in / sign up)
+├── auth/                  # Supabase Auth by email (spec 18) and Google / GitHub OAuth (spec 19)
+│   ├── page.tsx           # Server: redirects to /juego with a session, else renders auth-form.tsx
+│   │                      # (sign in / sign up + GOOGLE / GITHUB buttons; ?error=oauth shows the OAuth error)
 │   ├── auth-card.tsx      # Shared retro frame for every auth screen
+│   ├── callback/route.ts  # GET: OAuth return. exchangeCodeForSession(code) → safeNextPath(next) with profile,
+│   │                      # /auth/elegir-nombre?next=... without profile, /auth?error=oauth on error or no code
 │   ├── confirm/route.ts   # GET: email links. exchangeCodeForSession(code) (default templates, same browser only)
 │   │                      # or verifyOtp(token_hash) (custom templates) → safeNextPath(next) or /auth?error=enlace-invalido
+│   ├── elegir-nombre/     # OAuth accounts without profile pick their username (create_profile RPC) or SALIR.
+│   │                      # No session → /auth; profile already created → /juego
 │   ├── recuperar/         # Request a password reset link (neutral message)
 │   └── nueva-contrasena/  # Set a new password inside the recovery session
 ├── juego/
@@ -45,7 +50,8 @@ app/
 └── supabase-check/        # Supabase connectivity diagnostic page
 
 components/
-├── auth/       # use-player (usePlayer(): loading | guest | authenticated, synced with onAuthStateChange)
+├── auth/       # use-player (usePlayer(): loading | guest | needs-username | authenticated, synced with
+│               # onAuthStateChange and PLAYER_CHANGED_EVENT; needs-username = OAuth account without profile)
 ├── games/      # game-card, library, game-leaderboard, game-stats, game-over-modal, use-game-stats,
 │               # skin-picker, skin-select, pause-overlay, mobile-stats-bar, mobile-game-controls, virtual-gamepad
 ├── hall-of-fame/
@@ -53,8 +59,9 @@ components/
 └── layout/nav.tsx
 
 lib/
-├── auth/           # Auth API (client): signUp, signIn, signOut, requestPasswordReset, updatePassword,
-│                   # isUsernameAvailable, getCurrentPlayer, parseUsername, toAuthErrorMessage, AUTH_TEXT;
+├── auth/           # Auth API (client): signUp, signIn, signInWithProvider, signOut, requestPasswordReset,
+│                   # updatePassword, createProfile, isUsernameAvailable, getPlayerState, getCurrentPlayer,
+│                   # parseUsername, toAuthErrorMessage, AUTH_TEXT, PLAYER_CHANGED_EVENT;
 │                   # safe-next-path.ts is pure (safe for server code)
 ├── data.ts         # Game / GameCategory types, HOME_STATS
 ├── games.ts        # Game catalog from the `games` table (SERVER ONLY)
@@ -63,12 +70,14 @@ lib/
 │                   # getGlobalRanking, getTodayRanking, getRecentScores; names.ts holds the name rules
 └── supabase/       # client.ts (browser), server.ts (cookies), middleware.ts, database.types.ts
 
-proxy.ts            # Next 16 "proxy" (former middleware): refreshes the Supabase session
+proxy.ts            # Next 16 "proxy" (former middleware): forwards "/?code=..." email landings to /auth/confirm,
+                    # then updateSession refreshes the Supabase session and sends signed-in accounts without
+                    # profile to /auth/elegir-nombre (spec 19)
 specs/              # Numbered specs NN-slug.md (01–19) + .spec-config.yml
 ├── game-jam/       # Game-jam specs outside the numbering: frogger/01-frogger-core.md (Implementado),
 │                   # travesia/spec-a-*.md and spec-b-*.md (Borrador)
 supabase/migrations/  # SQL migrations (games, scores, global scores view, privileges, one row per game,
-                      # profiles + auth triggers, scores insert restricted to the owner)
+                      # profiles + auth triggers, scores insert restricted to the owner, OAuth profiles)
 references/         # Design templates, original started-games, source assets (not built),
                     # implemented-games.md, game-suggestions-todo.md (game-planner memory)
 .claude/            # Project skills (skills/) and agents (agents/)
@@ -94,12 +103,18 @@ Known example: middleware lives in `proxy.ts` and exports `proxy()`, not `middle
   - Reads are public. Inserts only for `authenticated` with `user_id = auth.uid()` (policy `scores_insert_own`); `anon` has no insert privilege.
   - Trigger `scores_set_player_name` overwrites `player_name` with the profile username, whatever the client sends.
   - Rankings, stats, home and Hall of Fame still read `player_name`.
-- **`profiles`** table (spec 18): `id` (= `auth.users.id`), unique `username` (`^[A-Z0-9 -]{3,12}$`). RLS: each user reads only their own row; clients never write it.
-  - Trigger `on_auth_user_created` (`handle_new_user()`) creates the profile from `raw_user_meta_data.username` and aborts the signUp if it is invalid or taken.
-  - RPC `is_username_available(p_username)` (anon + authenticated): false if the name is in `profiles` or in guest `scores` (`user_id is null`).
-- **Auth**: Supabase Auth by email + password, email confirmation on. Email links use Supabase's default templates: `signUp` / `resetPasswordForEmail` pass a redirect to `/auth/confirm?next=...`, which exchanges the PKCE `code` (works only in the browser that requested the email). `http://localhost:3000/**` must be in Auth → Redirect URLs. Custom templates with `token_hash` need custom SMTP (details in `specs/18-autenticacion-email-y-puntuaciones.md`).
+- **`profiles`** table (spec 18): `id` (= `auth.users.id`), unique `username` (`^[A-Z0-9 -]{3,12}$`). RLS: each user reads only their own row; clients never write it directly.
+  - `validate_new_username(p_username)` (internal, no client grant) is the single username rule: raises `invalid_username` (format) or `username_taken` (in `profiles` or in guest `scores` with `user_id is null`).
+  - Trigger `on_auth_user_created` (`handle_new_user()`): with `raw_user_meta_data.username` (email signUp) it validates and creates the profile, aborting the signUp if invalid or taken; without it (OAuth signUp) it creates no profile.
+  - RPC `create_profile(p_username)` (authenticated only, spec 19): creates the caller's profile once; raises `not_authenticated`, `profile_exists` or the validation errors.
+  - RPC `is_username_available(p_username)` (anon + authenticated): true exactly when `validate_new_username` accepts the name.
+- **Auth by email** (spec 18): email + password, email confirmation on. Email links use Supabase's default templates: `signUp` / `resetPasswordForEmail` pass a redirect to `/auth/confirm?next=...`, which exchanges the PKCE `code` (works only in the browser that requested the email). Custom templates with `token_hash` need custom SMTP (details in `specs/18-autenticacion-email-y-puntuaciones.md`).
+- **OAuth** (spec 19): Google and GitHub through `signInWithOAuth`; the PKCE `code` is exchanged in `/auth/callback`. Identities with the same verified email are linked automatically (keeps username and scores). An account without profile must pick a username in `/auth/elegir-nombre`; until then `updateSession` (`lib/supabase/middleware.ts`) redirects every route there except `/auth/elegir-nombre`, `/auth/callback` and `/auth/confirm`.
+- **Auth configuration (Supabase dashboard, not in the repo)**: `http://localhost:3000/**` in Auth → Redirect URLs (covers `/auth/confirm` and `/auth/callback`). OAuth client IDs and secrets live only in Auth → Providers, never in `.env.local`. Provider callback: `https://<project-ref>.supabase.co/auth/v1/callback`. GitHub needs an **OAuth App** (client ID `Ov23…`); a GitHub App (`Iv23…`) returns 404 on authorize.
 - `lib/games.ts` uses the cookie-based server client → import it only from server components.
 - `lib/scores` and `lib/auth` use the browser client → components depend only on their async functions, never on Supabase directly. Only signed-in players save scores; guests play but cannot save.
+- `usePlayer()` refreshes on Supabase auth events only. A player change that is not an auth event (e.g. `createProfile`) must dispatch `PLAYER_CHANGED_EVENT`, or mounted components like the nav keep the old state.
+- New SQL functions in `public` get `EXECUTE` for `anon` / `authenticated` by default (the default-privileges migration covers tables only): revoke and grant explicitly.
 - Regenerate `lib/supabase/database.types.ts` after schema changes (Supabase MCP `generate_typescript_types`).
 - Supabase MCP is configured in `.mcp.json`. **Applying a migration to the remote project requires explicit user confirmation.** Run Supabase advisors after any migration.
 
@@ -121,7 +136,7 @@ Every game follows the same contract (full detail in `.claude/skills/add-game/re
 
 ## Development Workflow: Spec-Driven Development
 
-Numbered specs live in `specs/NN-slug.md` (currently 01–17); game-jam specs live in `specs/game-jam/<game-id>/` until one is picked and moved to a numbered spec. Project skills in `.claude/skills/<name>/SKILL.md`:
+Numbered specs live in `specs/NN-slug.md`; game-jam specs live in `specs/game-jam/<game-id>/` until one is picked and moved to a numbered spec. Skills: `/spec` and `/spec-impl` come from fernando-skills (`.agents/skills/`), the project ones live in `.claude/skills/<name>/SKILL.md`:
 
 | Command | Origin | What it does |
 |---------|--------|-------------|
@@ -164,20 +179,12 @@ Plus a manual walkthrough of the affected flow (e.g. for a game: library → det
 
 ## Styling & Theme
 
-- Tailwind CSS 4 plus custom retro/CRT classes in `app/globals.css` (`.cover-*`, `.crt-screen`, per-game canvas classes)
-- Geist font family (sans and mono)
+- Tailwind CSS 4 plus custom retro/CRT classes in `app/globals.css` (`.cover-*`, `.crt-screen`, per-game canvas classes, `.auth-*` for the auth screens)
+- Fonts via `next/font` in `app/layout.tsx`: Press Start 2P (`--pixel`, titles and buttons), JetBrains Mono (`--mono`), Geist / Geist Mono
 - Visual references in `references/templates/`
 
-## Common Tasks
+## Run the app
 
-### Run the app
 ```bash
 npm run dev   # http://localhost:3000
 ```
-
-### Add a new page
-1. Create `app/[route]/page.tsx` exporting a default component
-2. Optionally add `metadata` or `generateMetadata()`
-
-### Add a new game
-Optionally ask the `game-planner` agent which game to add, then run `/add-game <name>`, approve the spec, then `/spec-impl <NN-slug>`.

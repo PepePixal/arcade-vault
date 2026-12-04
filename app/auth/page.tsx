@@ -5,11 +5,12 @@ import AuthForm, { type AuthNotice } from "./auth-form";
 
 type SearchParams = Promise<{ next?: string | string[]; error?: string | string[] }>;
 
-// ?error=... values set by /auth/confirm.
+// ?error=... values set by /auth/confirm and /auth/callback.
 const NOTICES: Record<string, AuthNotice> = {
   "enlace-invalido": "invalid-link",
   "otro-navegador": "confirmed-other-browser",
   "otro-navegador-recuperar": "reset-other-browser",
+  oauth: "oauth-failed",
 };
 
 export default async function AuthPage({ searchParams }: { searchParams: SearchParams }) {

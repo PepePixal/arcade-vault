@@ -1,6 +1,6 @@
 # SPEC 19 — Inicio de sesión con Google y GitHub
 
-> **Status:** Aprobada
+> **Status:** Implementado
 > **Depends on:** SPEC 18
 > **Date:** 2026-11-30
 > **Objective:** Permitir registrarse e iniciar sesión con Google y GitHub mediante Supabase Auth, obligando a cada usuario OAuth nuevo a elegir su nombre de usuario único antes de usar la aplicación.

@@ -55,6 +55,7 @@ export default function GameOverModal({ score, onSave, onRestart, onExit }: Game
         <div className="final-label">PUNTUACIÓN FINAL</div>
         <div className="final">{score.toLocaleString("es-ES")}</div>
 
+        {/* Only a full player can save; "needs-username" has no profile yet. */}
         {playerState.status === "authenticated" && (
           <form className="input-row" onSubmit={handleSubmit}>
             <button type="submit" className="btn yellow" disabled={locked} autoFocus>

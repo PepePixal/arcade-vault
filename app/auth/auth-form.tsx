@@ -10,19 +10,25 @@ import {
   isValidEmail,
   parseUsername,
   signIn,
+  signInWithProvider,
   signUp,
   toAuthErrorMessage,
+  type OAuthProvider,
 } from "@/lib/auth";
 import AuthCard from "./auth-card";
 
 type Tab = "in" | "up";
 
-/** Message to show on arrival, coming from an email link (see /auth/confirm). */
-export type AuthNotice = "invalid-link" | "confirmed-other-browser" | "reset-other-browser";
+/**
+ * Message to show on arrival, coming from an email link (see /auth/confirm) or
+ * from a failed OAuth sign-in (see /auth/callback).
+ */
+export type AuthNotice = "invalid-link" | "confirmed-other-browser" | "reset-other-browser" | "oauth-failed";
 
 const NOTICE_ERRORS: Partial<Record<AuthNotice, string>> = {
   "invalid-link": AUTH_TEXT.invalidLink,
   "reset-other-browser": AUTH_TEXT.resetOtherBrowser,
+  "oauth-failed": AUTH_TEXT.oauthFailed,
 };
 
 interface AuthFormProps {
@@ -42,6 +48,21 @@ export default function AuthForm({ next, notice }: AuthFormProps) {
   );
   const [submitting, setSubmitting] = useState(false);
   const [sent, setSent] = useState(false);
+  const [redirecting, setRedirecting] = useState(false);
+
+  // The browser leaves for the provider; the same button signs up or signs in.
+  const continueWith = async (provider: OAuthProvider) => {
+    if (redirecting || submitting) return;
+    setError(null);
+    setInfo(null);
+    setRedirecting(true);
+    try {
+      await signInWithProvider(provider, next);
+    } catch {
+      setError(AUTH_TEXT.oauthFailed);
+      setRedirecting(false);
+    }
+  };
 
   const switchTab = (value: Tab) => {
     setTab(value);
@@ -202,7 +223,15 @@ export default function AuthForm({ next, notice }: AuthFormProps) {
           JUGAR COMO INVITADO
         </button>
 
-        {/* Google and GitHub sign-in ("O CONTINÚA CON") arrive with SPEC 19. */}
+        <div className="auth-divider">O CONTINÚA CON</div>
+        <div className="social">
+          <button className="btn ghost" type="button" disabled={redirecting} onClick={() => continueWith("google")}>
+            ◆  GOOGLE
+          </button>
+          <button className="btn ghost" type="button" disabled={redirecting} onClick={() => continueWith("github")}>
+            ▣  GITHUB
+          </button>
+        </div>
 
         <div style={{ marginTop: 18, textAlign: "center", fontSize: 11, color: "var(--ink-faint)", letterSpacing: "0.1em" }}>
           AL ENTRAR ACEPTAS LOS TÉRMINOS DEL SALÓN ARCADE

@@ -2,18 +2,29 @@
 // functions, never on the Supabase client directly (same style as lib/scores).
 import { createClient } from "@/lib/supabase/client";
 import { normalizeName } from "@/lib/scores/names";
+import { safeNextPath } from "./safe-next-path";
 
-export { safeNextPath } from "./safe-next-path";
+export { safeNextPath };
 
 export interface Player {
   userId: string;
   username: string;
 }
 
+export type OAuthProvider = "google" | "github";
+
+/**
+ * `needs-username`: signed in (OAuth) but without a profile yet. It must pick a
+ * username in /auth/elegir-nombre before using the app.
+ */
 export type PlayerState =
   | { status: "loading" }
   | { status: "guest" }
+  | { status: "needs-username"; userId: string }
   | { status: "authenticated"; player: Player };
+
+/** Window event fired when the player changes outside Supabase auth events. */
+export const PLAYER_CHANGED_EVENT = "av:player-changed";
 
 export const PASSWORD_MIN_LENGTH = 6;
 export const USERNAME_MIN_LENGTH = 3;
@@ -39,6 +50,8 @@ export const AUTH_TEXT = {
     "El enlace para cambiar la contraseña solo funciona en el navegador donde lo pediste. Pide uno nuevo desde este navegador con ¿OLVIDASTE TU CONTRASEÑA?",
   network: "No se pudo conectar. Inténtalo de nuevo.",
   guestCannotSave: "Inicia sesión para guardar tu puntuación.",
+  // SPEC 19
+  oauthFailed: "No se pudo iniciar sesión con el proveedor. Inténtalo de nuevo.",
 } as const;
 
 // Codes thrown by this module and by the handle_new_user trigger. They are
@@ -149,21 +162,65 @@ export async function updatePassword(password: string): Promise<void> {
   if (error) throw error;
 }
 
-/** The current account and its username, or null when nobody is signed in. */
-export async function getCurrentPlayer(): Promise<Player | null> {
+/**
+ * Starts the OAuth flow: the browser leaves for the provider and comes back to
+ * /auth/callback, which exchanges the `code` and redirects to `next`. The same
+ * call signs up or signs in. The callback URL must be allowed in Auth → URL
+ * Configuration → Redirect URLs.
+ */
+export async function signInWithProvider(provider: OAuthProvider, next?: string): Promise<void> {
+  const callback = `${window.location.origin}/auth/callback?next=${encodeURIComponent(safeNextPath(next))}`;
+  const { error } = await createClient().auth.signInWithOAuth({
+    provider,
+    options: { redirectTo: callback },
+  });
+  if (error) throw error;
+}
+
+/**
+ * Creates the profile of the signed-in account (OAuth accounts have none after
+ * signing up). The create_profile RPC repeats every rule server-side.
+ */
+export async function createProfile(raw: string): Promise<Player> {
+  const username = parseUsername(raw);
+  if (!username) throw new Error(INVALID_USERNAME);
+
+  const supabase = createClient();
+  const { error } = await supabase.rpc("create_profile", { p_username: username });
+  // Rethrow as Error so toAuthErrorMessage can read invalid_username / username_taken.
+  if (error) throw new Error(error.message);
+
+  const { data, error: userError } = await supabase.auth.getUser();
+  if (userError || !data.user) throw userError ?? new Error("not_authenticated");
+
+  // Creating a profile is not an auth event, so onAuthStateChange stays quiet.
+  // Tell mounted usePlayer() hooks (e.g. the nav) to resolve the player again.
+  window.dispatchEvent(new Event(PLAYER_CHANGED_EVENT));
+  return { userId: data.user.id, username };
+}
+
+/** Who is using the app: guest, an account without profile, or a full player. */
+export async function getPlayerState(): Promise<Exclude<PlayerState, { status: "loading" }>> {
   const supabase = createClient();
   const { data: userData, error: userError } = await supabase.auth.getUser();
-  if (userError || !userData.user) return null;
+  if (userError || !userData.user) return { status: "guest" };
 
+  const userId = userData.user.id;
   const { data, error } = await supabase
     .from("profiles")
     .select("username")
-    .eq("id", userData.user.id)
+    .eq("id", userId)
     .maybeSingle();
   if (error) throw error;
-  if (!data) return null;
+  if (!data) return { status: "needs-username", userId };
 
-  return { userId: userData.user.id, username: data.username };
+  return { status: "authenticated", player: { userId, username: data.username } };
+}
+
+/** The current account and its username, or null when there is no full player. */
+export async function getCurrentPlayer(): Promise<Player | null> {
+  const state = await getPlayerState();
+  return state.status === "authenticated" ? state.player : null;
 }
 
 const AUTH_MESSAGES: Array<[RegExp, string]> = [
