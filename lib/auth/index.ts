@@ -26,7 +26,22 @@ export type PlayerState =
 /** Window event fired when the player changes outside Supabase auth events. */
 export const PLAYER_CHANGED_EVENT = "av:player-changed";
 
-export const PASSWORD_MIN_LENGTH = 6;
+// Same as Supabase Auth → Minimum password length (SPEC 20).
+export const PASSWORD_MIN_LENGTH = 8;
+
+// Same symbol set as Supabase Auth's "Lowercase, uppercase letters, digits and
+// symbols" requirement, as listed in its weak_password message:
+// !@#$%^&*()_+-=[]{};'\:"|<>?,./`~
+const PASSWORD_SYMBOLS = "!@#$%^&*()_+\\-=[\\]{};'\\\\:\"|<>?,./`~";
+
+/** At least PASSWORD_MIN_LENGTH chars with a lowercase, an uppercase, a digit and a symbol. */
+export const PASSWORD_PATTERN = new RegExp(
+  `^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d)(?=.*[${PASSWORD_SYMBOLS}]).{${PASSWORD_MIN_LENGTH},}$`,
+);
+
+export function isStrongPassword(password: string): boolean {
+  return PASSWORD_PATTERN.test(password);
+}
 export const USERNAME_MIN_LENGTH = 3;
 
 /** User-facing texts from SPEC 18, shared by the mapper and the auth screens. */
@@ -37,7 +52,10 @@ export const AUTH_TEXT = {
   invalidEmail: "Introduce un correo electrónico válido.",
   missingPassword: "Introduce tu contraseña.",
   emailRateLimit: "Se han enviado demasiados correos. Espera unos minutos e inténtalo de nuevo.",
-  weakPassword: "La contraseña debe tener al menos 6 caracteres.",
+  // SPEC 20: per-IP limit for sign-ups and sign-ins (Auth → Rate Limits).
+  requestRateLimit: "Demasiados intentos. Espera unos minutos e inténtalo de nuevo.",
+  weakPassword:
+    "La contraseña debe tener al menos 8 caracteres e incluir minúsculas, mayúsculas, números y símbolos.",
   passwordMismatch: "Las contraseñas no coinciden.",
   invalidCredentials: "Correo o contraseña incorrectos.",
   emailNotConfirmed: "Confirma tu correo antes de entrar.",
@@ -108,7 +126,7 @@ export async function signUp(input: {
 }): Promise<void> {
   const username = parseUsername(input.username);
   if (!username) throw new Error(INVALID_USERNAME);
-  if (input.password.length < PASSWORD_MIN_LENGTH) throw new Error(WEAK_PASSWORD);
+  if (!isStrongPassword(input.password)) throw new Error(WEAK_PASSWORD);
 
   const { data, error } = await createClient().auth.signUp({
     email: input.email,
@@ -156,7 +174,7 @@ export async function requestPasswordReset(email: string): Promise<void> {
 
 /** Only works inside a recovery session (opened from the reset email). */
 export async function updatePassword(password: string): Promise<void> {
-  if (password.length < PASSWORD_MIN_LENGTH) throw new Error(WEAK_PASSWORD);
+  if (!isStrongPassword(password)) throw new Error(WEAK_PASSWORD);
 
   const { error } = await createClient().auth.updateUser({ password });
   if (error) throw error;
@@ -227,10 +245,17 @@ const AUTH_MESSAGES: Array<[RegExp, string]> = [
   [/invalid_username/, AUTH_TEXT.invalidUsername],
   [/username_taken/, AUTH_TEXT.usernameTaken],
   [/email_taken|user already registered/i, AUTH_TEXT.emailTaken],
-  [/weak_password|at least 6 characters/i, AUTH_TEXT.weakPassword],
+  // Our own code, and Supabase's length and composition messages (SPEC 20).
+  [
+    /weak_password|at least \d+ characters|should contain at least one character/i,
+    AUTH_TEXT.weakPassword,
+  ],
   [/invalid login credentials/i, AUTH_TEXT.invalidCredentials],
   [/email not confirmed/i, AUTH_TEXT.emailNotConfirmed],
   [/token.*(expired|invalid)|otp.*expired|auth session missing/i, AUTH_TEXT.invalidLink],
+  // Per-IP request limit (HTTP 429, over_request_rate_limit). Must come before
+  // the generic rule below, which would report it as too many emails.
+  [/request rate limit/i, AUTH_TEXT.requestRateLimit],
   // Built-in SMTP sends very few emails per hour. /auth/recuperar never gets
   // here: requestPasswordReset swallows the limit to stay neutral.
   [/rate limit|security purposes/i, AUTH_TEXT.emailRateLimit],

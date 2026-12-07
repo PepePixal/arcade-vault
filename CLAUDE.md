@@ -47,7 +47,8 @@ app/
 │       │                  # (asteroides uses asteroids-player.tsx; some games add levels.ts / sprites.ts)
 │       └── jugar/page.tsx # Server page: getGame(id) → notFound() or player
 ├── salon-de-la-fama/      # Global Hall of Fame
-└── supabase-check/        # Supabase connectivity diagnostic page
+└── supabase-check/        # Supabase connectivity diagnostic page (development only: proxy.ts answers 404
+                           # in production, spec 20)
 
 components/
 ├── auth/       # use-player (usePlayer(): loading | guest | needs-username | authenticated, synced with
@@ -70,7 +71,8 @@ lib/
 │                   # getGlobalRanking, getTodayRanking, getRecentScores; names.ts holds the name rules
 └── supabase/       # client.ts (browser), server.ts (cookies), middleware.ts, database.types.ts
 
-proxy.ts            # Next 16 "proxy" (former middleware): forwards "/?code=..." email landings to /auth/confirm,
+proxy.ts            # Next 16 "proxy" (former middleware): in production answers 404 to DEV_ONLY_PATHS
+                    # (/supabase-check, spec 20), forwards "/?code=..." email landings to /auth/confirm,
                     # then updateSession refreshes the Supabase session and sends signed-in accounts without
                     # profile to /auth/elegir-nombre (spec 19)
 specs/              # Numbered specs NN-slug.md (01–19) + .spec-config.yml
@@ -108,9 +110,11 @@ Known example: middleware lives in `proxy.ts` and exports `proxy()`, not `middle
   - Trigger `on_auth_user_created` (`handle_new_user()`): with `raw_user_meta_data.username` (email signUp) it validates and creates the profile, aborting the signUp if invalid or taken; without it (OAuth signUp) it creates no profile.
   - RPC `create_profile(p_username)` (authenticated only, spec 19): creates the caller's profile once; raises `not_authenticated`, `profile_exists` or the validation errors.
   - RPC `is_username_available(p_username)` (anon + authenticated): true exactly when `validate_new_username` accepts the name.
-- **Auth by email** (spec 18): email + password, email confirmation on. Email links use Supabase's default templates: `signUp` / `resetPasswordForEmail` pass a redirect to `/auth/confirm?next=...`, which exchanges the PKCE `code` (works only in the browser that requested the email). Custom templates with `token_hash` need custom SMTP (details in `specs/18-autenticacion-email-y-puntuaciones.md`).
+  - **Accepted advisor warnings (spec 20):** `is_username_available` (anon, authenticated) and `create_profile` (authenticated) are `SECURITY DEFINER` and callable through `/rest/v1/rpc` on purpose. They must read every username past the `profiles` RLS (own row only), and they return only a boolean or create the caller's own profile once. Do not switch them to `SECURITY INVOKER` or revoke their grants.
+- `public.rls_auto_enable()` is the function behind Supabase's `ensure_rls` event trigger (enables RLS on new tables). It is not in our migrations; `EXECUTE` is revoked from `public`, `anon` and `authenticated` (migration `revoke_rls_auto_enable`, spec 20). The trigger keeps working.
+- **Auth by email** (spec 18): email + password, email confirmation on. Passwords (spec 20): at least 8 characters with a lowercase, an uppercase, a digit and a symbol from Supabase's set (`` !@#$%^&*()_+-=[]{};'\:"|<>?,./`~ ``). `isStrongPassword()` / `PASSWORD_PATTERN` in `lib/auth` check it on sign up and on `/auth/nueva-contrasena` (never on sign in); Supabase enforces the same rule server-side. Email links use Supabase's default templates: `signUp` / `resetPasswordForEmail` pass a redirect to `/auth/confirm?next=...`, which exchanges the PKCE `code` (works only in the browser that requested the email). Custom templates with `token_hash` need custom SMTP (details in `specs/18-autenticacion-email-y-puntuaciones.md`).
 - **OAuth** (spec 19): Google and GitHub through `signInWithOAuth`; the PKCE `code` is exchanged in `/auth/callback`. Identities with the same verified email are linked automatically (keeps username and scores). An account without profile must pick a username in `/auth/elegir-nombre`; until then `updateSession` (`lib/supabase/middleware.ts`) redirects every route there except `/auth/elegir-nombre`, `/auth/callback` and `/auth/confirm`.
-- **Auth configuration (Supabase dashboard, not in the repo)**: `http://localhost:3000/**` in Auth → Redirect URLs (covers `/auth/confirm` and `/auth/callback`). OAuth client IDs and secrets live only in Auth → Providers, never in `.env.local`. Provider callback: `https://<project-ref>.supabase.co/auth/v1/callback`. GitHub needs an **OAuth App** (client ID `Ov23…`); a GitHub App (`Iv23…`) returns 404 on authorize.
+- **Auth configuration (Supabase dashboard, not in the repo)**: `http://localhost:3000/**` in Auth → Redirect URLs (covers `/auth/confirm` and `/auth/callback`). Spec 20: Providers → Email → Minimum password length **8** and Password requirements **"Lowercase, uppercase letters, digits and symbols"** (keep `PASSWORD_MIN_LENGTH` and `PASSWORD_SYMBOLS` in `lib/auth` in sync); Rate Limits → sign-ups and sign-ins per IP **10 per 5 minutes** (HTTP 429 shows `AUTH_TEXT.requestRateLimit`); Leaked password protection **off** (needs the Pro plan, pending). OAuth client IDs and secrets live only in Auth → Providers, never in `.env.local`. Provider callback: `https://<project-ref>.supabase.co/auth/v1/callback`. GitHub needs an **OAuth App** (client ID `Ov23…`); a GitHub App (`Iv23…`) returns 404 on authorize.
 - `lib/games.ts` uses the cookie-based server client → import it only from server components.
 - `lib/scores` and `lib/auth` use the browser client → components depend only on their async functions, never on Supabase directly. Only signed-in players save scores; guests play but cannot save.
 - `usePlayer()` refreshes on Supabase auth events only. A player change that is not an auth event (e.g. `createProfile`) must dispatch `PLAYER_CHANGED_EVENT`, or mounted components like the nav keep the old state.

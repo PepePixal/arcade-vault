@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { AUTH_TEXT, PASSWORD_MIN_LENGTH, toAuthErrorMessage, updatePassword } from "@/lib/auth";
+import { AUTH_TEXT, isStrongPassword, toAuthErrorMessage, updatePassword } from "@/lib/auth";
 
 export default function NewPasswordForm() {
   const router = useRouter();
@@ -14,7 +14,7 @@ export default function NewPasswordForm() {
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (submitting) return;
-    if (password.length < PASSWORD_MIN_LENGTH) {
+    if (!isStrongPassword(password)) {
       setError(AUTH_TEXT.weakPassword);
       return;
     }

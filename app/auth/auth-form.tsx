@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   AUTH_TEXT,
-  PASSWORD_MIN_LENGTH,
+  isStrongPassword,
   isUsernameAvailable,
   isValidEmail,
   parseUsername,
@@ -94,7 +94,7 @@ export default function AuthForm({ next, notice }: AuthFormProps) {
       setError(AUTH_TEXT.invalidEmail);
       return;
     }
-    if (password.length < PASSWORD_MIN_LENGTH) {
+    if (!isStrongPassword(password)) {
       setError(AUTH_TEXT.weakPassword);
       return;
     }
