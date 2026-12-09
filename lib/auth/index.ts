@@ -3,8 +3,9 @@
 import { createClient } from "@/lib/supabase/client";
 import { normalizeName } from "@/lib/scores/names";
 import { safeNextPath } from "./safe-next-path";
+import { isRecentRecovery, RECOVERY_MAX_AGE_SEC, type AmrEntry } from "./recovery-session";
 
-export { safeNextPath };
+export { safeNextPath, isRecentRecovery, RECOVERY_MAX_AGE_SEC, type AmrEntry };
 
 export interface Player {
   userId: string;
@@ -63,6 +64,8 @@ export const AUTH_TEXT = {
   signUpSentBody: "Te enviamos un enlace para activar tu cuenta.",
   resetSent: "Si el correo está registrado, te enviamos un enlace para cambiar la contraseña.",
   invalidLink: "El enlace no es válido o ha caducado.",
+  // SPEC 21: /auth/nueva-contrasena only works right after the recovery link.
+  recoveryRequired: "Para cambiar la contraseña, pide un enlace a tu correo. El enlace vale 5 minutos.",
   confirmedOtherBrowser: "Tu correo está confirmado. Inicia sesión para entrar.",
   resetOtherBrowser:
     "El enlace para cambiar la contraseña solo funciona en el navegador donde lo pediste. Pide uno nuevo desde este navegador con ¿OLVIDASTE TU CONTRASEÑA?",
@@ -172,7 +175,11 @@ export async function requestPasswordReset(email: string): Promise<void> {
   if (error && !isEmailRateLimit(error)) throw error;
 }
 
-/** Only works inside a recovery session (opened from the reset email). */
+/**
+ * Only offered inside a recent recovery session: /auth/nueva-contrasena checks
+ * `isRecentRecovery()` (SPEC 21). Supabase's Secure password change also asks
+ * for a reauthentication nonce when an old session calls this directly.
+ */
 export async function updatePassword(password: string): Promise<void> {
   if (!isStrongPassword(password)) throw new Error(WEAK_PASSWORD);
 
