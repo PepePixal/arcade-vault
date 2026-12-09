@@ -1,6 +1,6 @@
 # SPEC 21 — Cambio de contraseña solo con enlace de recuperación
 
-> **Status:** Borrador
+> **Status:** Aprobado
 > **Depends on:** SPEC 18, SPEC 20
 > **Date:** 2026-12-07
 > **Objective:** Que `/auth/nueva-contrasena` solo deje cambiar la contraseña en los 5 minutos siguientes a abrir el enlace de recuperación del correo, y que Supabase exija reautenticación para cambiarla por la API.
@@ -41,6 +41,7 @@ Plan B: cookie `av-recovery` (valor `1`, `maxAge` 300, `httpOnly`).
 ## Implementation plan
 
 1. Comprobar el `amr` real: abrir un enlace de recuperación en local y registrar temporalmente las claims en `page.tsx`. Anotar en la spec si trae `"recovery"`. Si no, seguir el plan B en los pasos 2 y 3.
+   - **Resultado (2026-12-07):** la sesión abierta por el enlace de recuperación (PKCE, `/auth/confirm?code=...`) trae `amr: [{"method":"recovery","timestamp":1796668165}]`. Se usa el plan A; el plan B (cookie `av-recovery`) no se implementa.
 2. Crear `lib/auth/recovery-session.ts` con `RECOVERY_MAX_AGE_SEC` e `isRecentRecovery()`, y exportarlos desde `lib/auth/index.ts`. Añadir `AUTH_TEXT.recoveryRequired`.
 3. Usar el helper en `app/auth/nueva-contrasena/page.tsx` con `getClaims()`. Prueba manual: sesión normal → error; enlace del correo → formulario.
 4. Activar Secure password change en el dashboard. Prueba manual: el enlace de recuperación sigue dejando guardar la contraseña.
