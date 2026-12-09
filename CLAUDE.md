@@ -81,7 +81,8 @@ specs/              # Numbered specs NN-slug.md (01–19) + .spec-config.yml
 supabase/migrations/  # SQL migrations (games, scores, global scores view, privileges, one row per game,
                       # profiles + auth triggers, scores insert restricted to the owner, OAuth profiles)
 references/         # Design templates, original started-games, source assets (not built),
-                    # implemented-games.md, game-suggestions-todo.md (game-planner memory)
+                    # implemented-games.md, game-suggestions-todo.md (game-planner memory),
+                    # security/ (checklist + audits/ reports written by security-auditor)
 .claude/            # Project skills (skills/) and agents (agents/)
 .agents/skills/     # spec + spec-impl copied from fernando-skills (pinned in skills-lock.json)
 AGENTS.md, .mcp.json  # Next.js agent rules; Supabase MCP config
@@ -155,6 +156,7 @@ Project agents (definition in `.claude/agents/<name>.md`; read it for full rules
 - **`game-jam`**: from a theme, invents a game and writes two alternative specs in `specs/game-jam/<game-id>/`. Never writes code.
 - **`skin-designer`**: audits and implements the `clasico` / `neon` / `retro` skins, one game per run. Writes code.
 - **`mobile-porter`**: audits and ports one game to the spec 17 mobile pattern, one game per run. Writes code (only in the game's player).
+- **`security-auditor`**: audits app and database security against specs 18–20 and `references/security/security-checklist.md` (read-only SQL, advisors, code review). Writes only its report in `references/security/audits/<YYYY-MM-DD>-audit.md`; never fixes anything.
 
 Typical flow: `game-planner` (choose the game) → `/spec` (or `/add-game`) → review → mark the spec as approved → `/spec-impl` (or `/spec-impl-game` for a new game, which also adds skins and mobile support) → verify → PR to `main`. Game jam flow: `game-jam` with a theme → pick spec A or B → move it to `specs/NN-<slug>.md` → approve → `/spec-impl`.
 
