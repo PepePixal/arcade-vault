@@ -127,7 +127,7 @@ Known example: middleware lives in `proxy.ts` and exports `proxy()`, not `middle
 
 Copy `.env.template` to `.env.local` (gitignored, never commit it):
 
-`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_DB_PASSWORD`, `RESEND_API_KEY`, `CONTACT_TO_EMAIL`.
+`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_DB_PASSWORD`, `RESEND_API_KEY`, `CONTACT_TO_EMAIL`, `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` (only for `/telegram-send`).
 
 ## Game Integration Pattern
 
@@ -149,6 +149,7 @@ Numbered specs live in `specs/NN-slug.md`; game-jam specs live in `specs/game-ja
 | `/spec-impl <NN-slug>` | fernando-skills | Implements a spec only if its state means "Approved". Creates/switches to branch `spec-NN-slug` (`AutoCreateBranch` in `specs/.spec-config.yml`) and implements step by step with diff review pauses. |
 | `/add-game <name>` | project | Generates ONLY the spec to integrate a new game, following `references/integration-blueprint.md` (inside the skill folder). |
 | `/spec-impl-game <NN-slug>` | project | Same flow as `/spec-impl` for a new game, then runs `skin-designer` and `mobile-porter` in sequence with review pauses. Never commits. |
+| `/telegram-send <message>` | project | Sends the message to your Telegram with the bot configured in `.env.local`. User-triggered only. |
 
 Project agents (definition in `.claude/agents/<name>.md`; read it for full rules):
 
