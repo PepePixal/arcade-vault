@@ -81,7 +81,8 @@ specs/              # Numbered specs NN-slug.md (01–19) + .spec-config.yml
 supabase/migrations/  # SQL migrations (games, scores, global scores view, privileges, one row per game,
                       # profiles + auth triggers, scores insert restricted to the owner, OAuth profiles)
 references/         # Design templates, original started-games, source assets (not built),
-                    # implemented-games.md, game-suggestions-todo.md (game-planner memory)
+                    # implemented-games.md, game-suggestions-todo.md (game-planner memory),
+                    # security/ (checklist + audits/ reports written by security-auditor)
 .claude/            # Project skills (skills/) and agents (agents/)
 .agents/skills/     # spec + spec-impl copied from fernando-skills (pinned in skills-lock.json)
 AGENTS.md, .mcp.json  # Next.js agent rules; Supabase MCP config
@@ -126,7 +127,7 @@ Known example: middleware lives in `proxy.ts` and exports `proxy()`, not `middle
 
 Copy `.env.template` to `.env.local` (gitignored, never commit it):
 
-`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_DB_PASSWORD`, `RESEND_API_KEY`, `CONTACT_TO_EMAIL`.
+`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_DB_PASSWORD`, `RESEND_API_KEY`, `CONTACT_TO_EMAIL`, `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` (only for `/telegram-send`).
 
 ## Game Integration Pattern
 
@@ -148,6 +149,7 @@ Numbered specs live in `specs/NN-slug.md`; game-jam specs live in `specs/game-ja
 | `/spec-impl <NN-slug>` | fernando-skills | Implements a spec only if its state means "Approved". Creates/switches to branch `spec-NN-slug` (`AutoCreateBranch` in `specs/.spec-config.yml`) and implements step by step with diff review pauses. |
 | `/add-game <name>` | project | Generates ONLY the spec to integrate a new game, following `references/integration-blueprint.md` (inside the skill folder). |
 | `/spec-impl-game <NN-slug>` | project | Same flow as `/spec-impl` for a new game, then runs `skin-designer` and `mobile-porter` in sequence with review pauses. Never commits. |
+| `/telegram-send <message>` | project | Sends the message to your Telegram with the bot configured in `.env.local`. User-triggered only. |
 
 Project agents (definition in `.claude/agents/<name>.md`; read it for full rules):
 
@@ -155,6 +157,7 @@ Project agents (definition in `.claude/agents/<name>.md`; read it for full rules
 - **`game-jam`**: from a theme, invents a game and writes two alternative specs in `specs/game-jam/<game-id>/`. Never writes code.
 - **`skin-designer`**: audits and implements the `clasico` / `neon` / `retro` skins, one game per run. Writes code.
 - **`mobile-porter`**: audits and ports one game to the spec 17 mobile pattern, one game per run. Writes code (only in the game's player).
+- **`security-auditor`**: audits app and database security against specs 18–20 and `references/security/security-checklist.md` (read-only SQL, advisors, code review). Writes only its report in `references/security/audits/<YYYY-MM-DD>-audit.md`; never fixes anything.
 
 Typical flow: `game-planner` (choose the game) → `/spec` (or `/add-game`) → review → mark the spec as approved → `/spec-impl` (or `/spec-impl-game` for a new game, which also adds skins and mobile support) → verify → PR to `main`. Game jam flow: `game-jam` with a theme → pick spec A or B → move it to `specs/NN-<slug>.md` → approve → `/spec-impl`.
 

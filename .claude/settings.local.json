@@ -4,7 +4,8 @@
       "Bash(git *)",
       "Bash(npm run *)",
       "Bash(npx tsc *)",
-      "Bash(claude plugin *)"
+      "Bash(claude plugin *)",
+      "Bash(node --env-file=.env.local .claude/skills/telegram-send/scripts/send.mjs *)"
     ]
   },
   "enableAllProjectMcpServers": true
